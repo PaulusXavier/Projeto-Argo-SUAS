@@ -349,6 +349,7 @@ function lockApp(reason) {
   sessionLegacyKey = null;
   _attachCache.clear();
   if (typeof grafiaOnLock === 'function') grafiaOnLock();   // esquece as notas do Grafia da memória
+  if (typeof agsrOnLock === 'function') agsrOnLock();       // fecha a busca da agenda e esquece o que ela carregou
   if (typeof toolsAlarmsLock === 'function') toolsAlarmsLock();
   const appRoot = document.getElementById('appRoot');
   const loginScreen = document.getElementById('loginScreen');
@@ -17978,7 +17979,7 @@ document.addEventListener('keydown', (e) => {
   if (categorySidebar.classList.contains('is-open')) return;
   const greeting = document.getElementById('argoGreetingModal');
   if (greeting && greeting.classList.contains('visible')) return;
-  const agendaModalOpen = ['agendaNoteModal', 'agendaSyncModal', 'agendaStatsModal'].some(id => {
+  const agendaModalOpen = ['agendaNoteModal', 'agendaSyncModal', 'agendaStatsModal', 'agsrModal'].some(id => {
     const m = document.getElementById(id);
     return m && m.style.display === 'flex';
   });
@@ -19509,6 +19510,9 @@ function argoAgendaAsk(rawText) {
   const n = argoNorm(raw);
   if (!n) return null;
 
+  // 0) pesquisar nas anotações ("procure nas minhas anotações por visita")
+  if (/^(por favor )?(me )?(pesquis\w*|busc\w*|procur\w*|ach\w*|encontr\w*|localiz\w*)\b/.test(n) && /\b(anotac\w*|agenda|grafia|lembrete\w*)\b/.test(n)) return argoAgSearchAsk(n);
+
   // 1) criar anotação
   if (/^(por favor )?(me )?(anotar|anota|anote|lembrar|lembra|lembre me|lembre|lembrete|agendar|adicionar|criar|colocar|incluir)\b/.test(n)
       && /\b(agenda|calendario|anotacao|lembrete|lembrar|lembra|lembre|anotar|anota|anote|agendar)\b/.test(n)) {
@@ -19603,7 +19607,7 @@ function argoPick(list) { return list[Math.floor(Math.random() * list.length)]; 
 const ARGO_TAB_TIPS = {
   all: 'Na busca, escreva bairro, serviço ou nome da unidade. Cada card tem "Gerar Guia" (ficha de encaminhamento), mapa e a estrela de favoritos.',
   recentes: 'Aqui ficam as últimas 6 unidades que você abriu, da mais recente para a mais antiga. Abrir outra unidade empurra a mais antiga para fora.',
-  agenda: 'Toque num dia para anotar; cada anotação pode ser editada ou marcada como feita. O botão 🖨️ imprime o mês aberto. Use "Hoje" para voltar ao dia atual. Em PageUp/PageDown você troca de mês. Para ver as anotações em outros aparelhos, configure o código de sincronização. Pergunte ao Argo: "o que tem hoje?", "próximo feriado", "dias úteis em novembro" ou "anotar amanhã: ligar para o CRAS".',
+  agenda: 'Toque num dia para anotar; cada anotação pode ser editada ou marcada como feita. O botão 🖨️ imprime o mês aberto. Use "Hoje" para voltar ao dia atual. Em PageUp/PageDown você troca de mês. O botão 🔍 (ou a tecla /) pesquisa em tudo de uma vez: anotações de todos os anos, notas do Grafia, feriados e prazos do MDS, com filtros por tipo, situação e período. Para ver as anotações em outros aparelhos, configure o código de sincronização. Pergunte ao Argo: "procure nas minhas anotações por visita", "o que tem hoje?", "próximo feriado", "dias úteis em novembro" ou "anotar amanhã: ligar para o CRAS".',
   mapa: 'Toque num pino para ver a unidade, ou busque pelo nome. "Qual CRAS/CREAS atende o bairro?" mostra a unidade de referência. "Minha localização" lista as mais próximas.',
   tradutor: 'Escreva ou fale em português e escolha o idioma. Dá para salvar frases próprias para usar de novo.',
   pdftools: 'Una até 20 arquivos, divida ou extraia páginas, reduza o tamanho de um PDF, numere as páginas e converta entre PDF, Word e JPG. Para pôr senha, use a aba Criptografia. Nada sai do seu navegador.',
@@ -21342,6 +21346,7 @@ function renderAgendaCard() {
             <span class="agenda-spacer"></span>
             <div class="agenda-tools">
               <button type="button" class="agenda-primary-btn" id="agendaNewBtn" title="Anotação rápida (tecla N)" onclick="agendaFocusQuick()">＋ Anotar</button>
+              <button type="button" class="agenda-sync-btn" id="agendaSearchBtn" title="Pesquisar em tudo: anotações, Grafia, feriados e prazos (tecla /)" aria-label="Pesquisar nas anotações, no Grafia e nas datas" onclick="agsrOpen()">🔍</button>
               <button type="button" class="agenda-sync-btn" title="Estatísticas das minhas atividades" aria-label="Estatísticas das minhas atividades" onclick="agendaOpenStats()">📊</button>
               <button type="button" id="agendaGrafiaBtn" class="agenda-sync-btn" title="Notas do Grafia: conectar" aria-label="Notas do Grafia: conectar" onclick="grafiaOpenPanel()">
                 📝<span id="agendaGrafiaDot" class="agenda-sync-dot agenda-sync-off"></span>
@@ -21416,7 +21421,7 @@ function renderAgendaCard() {
               </form>
               <p class="agenda-quick-hint" id="agendaQuickHint" aria-live="polite"></p>
               <div class="agenda-search" role="search">
-                <input type="search" id="agendaSearch" placeholder="Buscar anotações e datas de ${AGENDA_YEAR}…" aria-label="Buscar nas anotações e datas" autocomplete="off" oninput="agendaSetSearch(this.value)">
+                <input type="search" id="agendaSearch" placeholder="Buscar anotações, Grafia e datas…" aria-label="Buscar nas anotações, no Grafia e nas datas" autocomplete="off" oninput="agendaSetSearch(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();agsrOpen(this.value);}">
                 <button type="button" id="agendaSearchClear" hidden aria-label="Limpar busca" onclick="agendaClearSearch()">✕</button>
               </div>
               <div class="agenda-tabs" role="tablist" aria-label="Listas da agenda">
@@ -21896,6 +21901,7 @@ function agendaRenderCalendar() {
   agendaBindGridEvents(grid);
   const frag = document.createDocumentFragment();   // a grade entra no DOM de uma vez só
   const showDoneView = agendaViewLoad().showDone;    // lido 1x (antes era 1x por dia)
+  if (agendaSearchQuery) agsrCollect();              // índice da busca (destaque dos dias que casam)
   display.textContent = AGENDA_MONTH_NAMES[agendaCurrentMonth];
 
   const today = new Date();
@@ -21959,7 +21965,7 @@ function agendaRenderCalendar() {
       {
         // Anotações do dia completas (horário primeiro). Cada uma em aberto tem um ○ para concluir ali mesmo.
         const showDone = showDoneView;
-        const q = argoNorm(agendaSearchQuery);
+        const q = agendaSearchQuery ? agsrCellParsed() : null;
         let hits = 0;
         const all = (entries || []).map((e, i) => ({ e, i })).filter(x => x.e);
         const openL = all.filter(x => !x.e.done);
@@ -21972,14 +21978,14 @@ function agendaRenderCalendar() {
             const lead = isDone
               ? '<span class="agenda-note-done-mark" aria-hidden="true">✓</span>'
               : '<button type="button" class="agenda-cell-check" tabindex="-1" data-key="' + key + '" data-idx="' + x.i + '" title="Marcar como feita" aria-label="' + escapeHtml('Marcar como feita: ' + (x.e.text || '')) + '">○</button>';
-            const m = q ? argoNorm((x.e.text || '') + ' ' + (t || '') + ' ' + (AGENDA_CATS[agendaCleanCat(x.e.cat)] ? AGENDA_CATS[agendaCleanCat(x.e.cat)].label : '')).includes(q) : false;
+            const m = q ? agsrEntryHit(x.e.text || '', t, agendaCleanCat(x.e.cat)) : false;
             if (m) hits++;
             return '<div class="agenda-note-line' + (agendaCleanCat(x.e.cat) ? ' has-cat' : '') + (isDone ? ' is-done' : '') + (q ? (m ? ' is-match' : ' is-dim') : '') + '"' + (agendaCleanCat(x.e.cat) ? ' style="--cat:' + AGENDA_CATS[agendaCleanCat(x.e.cat)].color + '" title="' + AGENDA_CATS[agendaCleanCat(x.e.cat)].label + '"' : '') + '>' + lead + '<span class="agenda-note-text">' + (t ? '<span class="agenda-note-time">' + escapeHtml(t) + '</span>' : '') + escapeHtml(x.e.text || '') + '</span></div>';
           };
           html += '<div class="agenda-cal-notes">' + ordO.map(x => line(x, false)).join('') + ordD.map(x => line(x, true)).join('') + '</div>';
         }
         if (q) {
-          const labelHit = info && argoNorm(agendaDayTitle(key)).includes(q);
+          const labelHit = agsrDayHit(key);
           cell.classList.add((hits || labelHit) ? 'agenda-search-hit' : 'agenda-search-dim');
         }
       }
@@ -22033,6 +22039,7 @@ function agendaRenderCalendar() {
   agendaRenderPending();
   agendaRenderSideTabs();
   agendaUpdateLegend();
+  agsrRefresh();   // se a busca completa estiver aberta, atualiza os resultados
   const sm = document.getElementById('agendaStatsModal');
   if (sm && sm.style.display === 'flex') agendaRenderStats();
 }
@@ -22891,7 +22898,7 @@ document.addEventListener('keydown', e => {
   if (document.querySelector('.agenda-modal-overlay.visible, .argo-greeting-overlay.visible')) return;
   if (e.key === 't' || e.key === 'T') { agendaGoToday(); }
   else if (e.key === 'n' || e.key === 'N') { e.preventDefault(); agendaFocusQuick(); }
-  else if (e.key === '/') { e.preventDefault(); const s = document.getElementById('agendaSearch'); if (s) s.focus(); }
+  else if (e.key === '/') { e.preventDefault(); agsrOpen(); }
   else if (e.key === 'f' || e.key === 'F') { agendaToggleCalFocus(); }
   else if (e.key === 'w' || e.key === 'W') { agendaToggleWeek(); }
   else if (e.key === 'c' || e.key === 'C') { agendaToggleShowDone(); }
@@ -22916,45 +22923,858 @@ function agendaClearSearch() {
   if (el) { el.value = ''; el.focus(); }
   agendaSetSearch('');
 }
-// Resultados da busca: todas as datas e anotações do ano que contêm o termo
-// (sem diferenciar acento/maiúscula), em ordem de data.
-function agendaRenderSearchResults(list, summary) {
-  const q = argoNorm(agendaSearchQuery);
-  const keys = new Set(Object.keys(AGENDA_DATA_INFO).concat(Object.keys(AGENDA_MDS_BY_DAY)));
-  Object.keys(agendaNotesCache).forEach(k => { if (k.slice(0, 4) === String(AGENDA_YEAR) && agendaNotesCache[k] && agendaNotesCache[k].length) keys.add(k); });
-  const todayKey = agendaIsoKey(new Date());
-  let html = '', found = 0;
-  Array.from(keys).sort().forEach(key => {
-    const info = AGENDA_DATA_INFO[key];
-    const mdsS = AGENDA_MDS_BY_DAY[key] || [];
-    const title = [info ? agendaDayTitle(key) : ''].concat(mdsS.map(agendaMdsText)).filter(Boolean).join(' • ');
-    const entries = agendaNotesCache[key] || [];
-    const noteText = entries.map(e => e.text).join(' · ');
-    if (argoNorm(title + ' ' + mdsS.map(x => agendaMdsCatName(x)).join(' ') + ' ' + noteText).indexOf(q) === -1) return;
-    found++;
-    const date = agendaDateFromKey(key);
-    const kind = info ? argoAgendaKind(info) : (mdsS.length ? 'mds' : 'nota');
-    const note = agendaEntriesPreview(entries);
-    html += '<button type="button" class="agenda-item agenda-item-' + kind + (key === todayKey ? ' is-today' : '') + (key < todayKey ? ' is-past' : '') + '" data-key="' + key + '" aria-label="' + escapeHtml(agendaLongDate(date) + (title ? ', ' + title : '') + (note ? ', anotação: ' + note : '')) + '">' +
-      '<span class="agenda-item-date"><b>' + date.getDate() + '</b><small>' + AGENDA_MONTH_NAMES[date.getMonth()].slice(0, 3).toLowerCase() + '</small></span>' +
-      '<span class="agenda-item-main">' +
-        ((info || mdsS.length) ? '<span class="agenda-item-title"><i class="agenda-item-dot"></i><span>' + escapeHtml(title) + '</span></span>' : '') +
-        (note ? '<span class="agenda-item-note">' + escapeHtml(note) + '</span>' : '') +
-      '</span><span class="agenda-item-when">' + escapeHtml(agendaRelativeLabel(key)) + '</span></button>';
+/* ===== AGSR-INICIO ================================================================
+   BUSCA COMPLETA DA AGENDA (funções agsr*)
+
+   Pesquisa de uma vez só em: as anotações da Agenda de TODOS os anos, as notas do
+   Grafia (título e texto), os feriados/pagamentos e os prazos do MDS. Sem diferenciar
+   acento nem maiúscula; várias palavras = todas precisam aparecer; "aspas" = frase
+   exata; -palavra = excluir; #visita = só esse tipo. Se nada for achado, tenta de novo
+   tolerando erro de digitação. Tudo roda no aparelho (nada sai daqui) e some da memória
+   ao trancar o app (agsrOnLock). Partes: motor (agsrParse/agsrCollect/agsrRunQuery),
+   tela cheia (agsrOpen...) e lista da lateral (agendaRenderSearchResults).
+   ================================================================================== */
+const AGSR = {
+  open: false, q: '', source: 'all', status: 'all', cat: '', period: 'all', sort: 'rel',
+  limit: 60, index: new Map(), byKey: new Map(), recents: [], lastHtml: '', results: [],
+  timer: 0, returnRid: '', returnSide: false, lastFocus: null, periodSig: '', staticItems: null
+};
+const AGSR_KIND = {
+  nota:        { label: 'Anotação',        color: '#2f5d8a' },
+  grafia:      { label: 'Grafia',          color: '#5c7a6b' },
+  feriado:     { label: 'Feriado',         color: '#b3413a' },
+  facultativo: { label: 'Ponto facultativo', color: '#b78a1f' },
+  pagamento:   { label: 'Pagamento',       color: '#3f7d55' },
+  extra:       { label: '13º salário',     color: '#2f5d8a' },
+  mds:         { label: 'Prazo MDS',       color: '#6b4fa3' }
+};
+
+// ---------- texto ----------
+const agsrNormMemo = new Map();
+function agsrN(s) {
+  s = String(s == null ? '' : s);
+  let v = agsrNormMemo.get(s);
+  if (v === undefined) {
+    v = argoNorm(s);
+    if (agsrNormMemo.size > 20000) agsrNormMemo.clear();
+    agsrNormMemo.set(s, v);
+  }
+  return v;
+}
+// Minúsculas e sem acento, mantendo o MESMO tamanho do texto (para marcar os trechos achados).
+function agsrFold(s) {
+  s = String(s == null ? '' : s);
+  let o = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c.charCodeAt(0) < 128) { o += c.toLowerCase(); continue; }
+    const b = c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    o += b.length === 1 ? b : (b ? b[0] : c);
+  }
+  return o;
+}
+function agsrLev(a, b, max) {
+  const n = a.length, m = b.length;
+  if (Math.abs(n - m) > max) return max + 1;
+  let prev = new Array(m + 1), cur = new Array(m + 1);
+  for (let j = 0; j <= m; j++) prev[j] = j;
+  for (let i = 1; i <= n; i++) {
+    cur[0] = i;
+    let rowMin = cur[0];
+    for (let j = 1; j <= m; j++) {
+      const c = a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1;
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + c);
+      if (cur[j] < rowMin) rowMin = cur[j];
+    }
+    if (rowMin > max) return max + 1;
+    const t = prev; prev = cur; cur = t;
+  }
+  return prev[m];
+}
+const agsrPad2 = (n) => String(n).padStart(2, '0');
+
+// ---------- o que o usuário digitou ----------
+function agsrParse(raw) {
+  let s = String(raw == null ? '' : raw);
+  const phrases = [], excl = [], words = [];
+  let cat = '';
+  s = s.replace(/["“”]([^"“”]+)["“”]/g, (m, p) => { const n = argoNorm(p); if (n) phrases.push(n); return ' '; });
+  s.split(/\s+/).forEach(t => {
+    if (!t) return;
+    if (t[0] === '-' && t.length > 1) { const n = argoNorm(t.slice(1)); if (n) excl.push(n); return; }
+    if (t[0] === '#' && t.length > 1) { const c = agendaCatFromTag(t.slice(1)); if (c) { cat = c; return; } }
+    if (/^\d{1,2}[:h]\d{2}$/i.test(t)) { phrases.push(argoNorm(t.replace(/h/i, ':'))); return; }       // 14:30 / 14h30
+    if (/^\d{1,4}[\/.\-]\d{1,2}([\/.\-]\d{1,4})?$/.test(t)) {                                          // 15/03, 15/03/2026, 2026-03-15
+      const parts = t.split(/[\/.\-]/);
+      if (parts[0].length !== 4) { parts[0] = agsrPad2(parts[0]); parts[1] = agsrPad2(parts[1]); }
+      phrases.push(parts.join(' '));
+      return;
+    }
+    const n = argoNorm(t);
+    if (n) n.split(' ').forEach(w => words.push(w));
   });
-  list.innerHTML = found ? html : '<p class="agenda-list-empty">Nada encontrado para “' + escapeHtml(agendaSearchQuery) + '” em ' + AGENDA_YEAR + '.</p>';
-  list.onclick = (ev) => {
-    const btn = ev.target.closest ? ev.target.closest('.agenda-item') : null;
-    if (!btn) return;
-    const d = agendaDateFromKey(btn.dataset.key);
-    agendaCurrentMonth = d.getMonth();
-    agendaFocusDay = d.getDate();
-    agendaOpenNoteModal(btn.dataset.key);
+  return { words, phrases, excl, cat, empty: !(words.length || phrases.length || excl.length || cat) };
+}
+const agsrHasPositive = (p) => !!(p.words.length || p.phrases.length);
+function agsrTerms(p) {   // o que será marcado no texto
+  const set = new Set();
+  p.words.forEach(w => set.add(w));
+  p.phrases.forEach(ph => ph.split(' ').forEach(w => set.add(w)));
+  return Array.from(set).filter(w => w.length >= 2 || /\d/.test(w)).sort((a, b) => b.length - a.length);
+}
+
+// ---------- datas ----------
+const agsrDateMemo = new Map();
+function agsrDateInfo(key) {
+  let v = agsrDateMemo.get(key);
+  if (v) return v;
+  const d = agendaDateFromKey(key);
+  const long = d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const dd = key.slice(8), mm = key.slice(5, 7), yy = key.slice(0, 4);
+  v = { d, norm: argoNorm(long + ' ' + dd + '/' + mm + '/' + yy + ' ' + key + ' ' + dd + '/' + mm) };
+  agsrDateMemo.set(key, v);
+  return v;
+}
+
+// ---------- junta tudo o que pode ser pesquisado ----------
+function agsrStaticItems() {
+  if (AGSR.staticItems) return AGSR.staticItems;
+  const out = [];
+  const seen = new Set();
+  const years = Object.keys(AGENDA_DATA_BY_YEAR || {});
+  if (years.indexOf(String(AGENDA_YEAR)) < 0) years.push(String(AGENDA_YEAR));
+  years.forEach(y => {
+    const info = (String(y) === String(AGENDA_YEAR)) ? AGENDA_DATA_INFO : AGENDA_DATA_BY_YEAR[y];
+    Object.keys(info || {}).forEach(key => {
+      const inf = info[key];
+      if (!inf || !/^\d{4}-\d{2}-\d{2}$/.test(key) || seen.has(key)) return;
+      seen.add(key);
+      const kind = argoAgendaKind(inf);
+      const title = (String(y) === String(AGENDA_YEAR)) ? agendaDayTitle(key) : agendaFullName(inf);
+      out.push({ id: 'd|' + key, src: 'data', kind, key, title, text: '', hn: agsrN(title), tn: '',
+                 mn: agsrDateInfo(key).norm + ' ' + agsrN(AGSR_KIND[kind].label) });
+    });
+  });
+  (Array.isArray(AGENDA_MDS_META.datas) ? AGENDA_MDS_META.datas : []).forEach((it, i) => {
+    if (!it || typeof it.d !== 'string' || typeof it.t !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(it.d)) return;
+    const title = agendaMdsText(it);
+    const text = [agendaMdsCatName(it), it.prev ? 'data prevista' : '', it.obs || ''].filter(Boolean).join(' · ');
+    out.push({ id: 'm|' + it.d + '|' + i, src: 'data', kind: 'mds', key: it.d, title, text, hn: agsrN(title), tn: agsrN(text),
+               mn: agsrDateInfo(it.d).norm + ' mds cras prazo' });
+  });
+  AGSR.staticItems = out;
+  return out;
+}
+
+function agsrCollect() {
+  const idx = new Map(), byKey = new Map();
+  const add = (it) => {
+    idx.set(it.id, it);
+    let l = byKey.get(it.key);
+    if (!l) { l = []; byKey.set(it.key, l); }
+    l.push(it);
   };
-  if (summary) summary.textContent = found + (found === 1 ? ' resultado' : ' resultados') + ' no ano';
+  const todayKey = agendaIsoKey(new Date());
+  Object.keys(agendaNotesCache || {}).forEach(key => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return;
+    const di = agsrDateInfo(key);
+    (agendaNotesCache[key] || []).forEach((e, i) => {
+      if (!e || !e.text) return;
+      const t = agendaCleanTime(e.time), c = agendaCleanCat(e.cat);
+      const text = String(e.text);
+      const late = !e.done && key < todayKey;
+      const status = e.done ? 'feita concluida' : (late ? 'pendente atrasada' : 'pendente');
+      add({ id: 'n|' + key + '|' + i, src: 'nota', kind: 'nota', key, idx: i, text, title: '', time: t, cat: c, done: !!e.done, late,
+            hn: '', tn: agsrN(text), mn: di.norm + ' ' + t.replace(':', ' ') + ' ' + agsrN((c ? AGENDA_CATS[c].label : '') + ' ' + status) });
+    });
+  });
+  if (typeof grafiaSearchNotes === 'function') {
+    grafiaSearchNotes().forEach(n => {
+      if (!n || !/^\d{4}-\d{2}-\d{2}$/.test(n.date)) return;
+      add({ id: 'g|' + n.id, src: 'grafia', kind: 'grafia', gid: n.id, key: n.date, text: n.text || '', title: n.title || '', anexos: n.anexos || 0,
+            hn: agsrN(n.title), tn: agsrN(n.text), mn: agsrDateInfo(n.date).norm + ' grafia' });
+    });
+  }
+  agsrStaticItems().forEach(add);
+  AGSR.index = idx; AGSR.byKey = byKey;
+  return idx;
+}
+
+// ---------- casar ----------
+function agsrFull(it) { return it._f || (it._f = ' ' + [it.hn, it.tn, it.mn].filter(Boolean).join(' ') + ' '); }
+function agsrMatchStrict(p, it) {
+  const f = agsrFull(it);
+  for (let i = 0; i < p.words.length; i++) if (f.indexOf(p.words[i]) < 0) return false;
+  for (let i = 0; i < p.phrases.length; i++) if (f.indexOf(p.phrases[i]) < 0) return false;
+  for (let i = 0; i < p.excl.length; i++) if (f.indexOf(p.excl[i]) >= 0) return false;
+  return true;
+}
+function agsrFuzzyWord(w, it) {
+  if (w.length < 4) return false;
+  const max = w.length >= 8 ? 2 : 1;
+  const ws = it._w || (it._w = agsrFull(it).trim().split(' '));
+  for (let i = 0; i < ws.length; i++) {
+    const x = ws[i];
+    if (Math.abs(x.length - w.length) > max) continue;
+    if (agsrLev(w, x, max) <= max) return true;
+  }
+  return false;
+}
+function agsrMatchFuzzy(p, it) {
+  const f = agsrFull(it);
+  for (let i = 0; i < p.phrases.length; i++) if (f.indexOf(p.phrases[i]) < 0) return false;
+  for (let i = 0; i < p.excl.length; i++) if (f.indexOf(p.excl[i]) >= 0) return false;
+  for (let i = 0; i < p.words.length; i++) if (f.indexOf(p.words[i]) < 0 && !agsrFuzzyWord(p.words[i], it)) return false;
+  return true;
+}
+function agsrWordScore(w, hay, base) {
+  if (!hay) return 0;
+  const h = ' ' + hay + ' ';
+  if (h.indexOf(' ' + w + ' ') >= 0) return base + 2;
+  if (h.indexOf(' ' + w) >= 0) return base + 1;
+  return h.indexOf(w) >= 0 ? base : 0;
+}
+function agsrScore(p, it) {
+  let s = 0;
+  p.words.forEach(w => { s += agsrWordScore(w, it.hn, 5) + agsrWordScore(w, it.tn, 3) + agsrWordScore(w, it.mn, 1); });
+  p.phrases.forEach(ph => { if ((it.hn && it.hn.indexOf(ph) >= 0) || (it.tn && it.tn.indexOf(ph) >= 0)) s += 6; else s += 2; });
+  return s;
+}
+
+// ---------- filtros ----------
+function agsrPeriodOk(key, per) {
+  if (!per || per === 'all') return true;
+  const now = new Date(), tk = agendaIsoKey(now);
+  if (per === 'year') return key.slice(0, 4) === String(now.getFullYear());
+  if (per === 'month') return key.slice(0, 7) === tk.slice(0, 7);
+  if (per === 'past30' || per === 'next30') {
+    const o = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (per === 'past30' ? -30 : 30));
+    const ok = agendaIsoKey(o);
+    return per === 'past30' ? (key <= tk && key >= ok) : (key >= tk && key <= ok);
+  }
+  if (/^y\d{4}$/.test(per)) return key.slice(0, 4) === per.slice(1);
+  return true;
+}
+function agsrPass(it, f, skip) {
+  if (skip !== 'source' && f.source !== 'all' && it.src !== f.source) return false;
+  if (skip !== 'status' && f.status !== 'all') {
+    if (it.src !== 'nota') return false;
+    if (f.status === 'done' && !it.done) return false;
+    if (f.status === 'open' && it.done) return false;
+    if (f.status === 'late' && !it.late) return false;
+  }
+  if (skip !== 'cat' && f.cat && (it.src !== 'nota' || it.cat !== f.cat)) return false;
+  if (skip !== 'period' && !agsrPeriodOk(it.key, f.period)) return false;
+  return true;
+}
+function agsrCmpDate(a, b, dir) {
+  if (a.key !== b.key) return (a.key < b.key ? -1 : 1) * dir;
+  const ta = a.time || '99:99', tb = b.time || '99:99';
+  if (ta !== tb) return ta < tb ? -1 : 1;
+  return (a.idx || 0) - (b.idx || 0);
+}
+
+// Roda a busca. f = { source, status, cat, period, sort }.
+function agsrRunQuery(raw, f) {
+  agsrCollect();
+  const p = agsrParse(raw);
+  const ff = Object.assign({ source: 'all', status: 'all', cat: '', period: 'all', sort: 'rel' }, f || {});
+  if (p.cat) ff.cat = p.cat;
+  const all = Array.from(AGSR.index.values());
+  let matched = [], fuzzy = false;
+  if (agsrHasPositive(p) || p.excl.length) {
+    matched = all.filter(it => agsrMatchStrict(p, it));
+    if (!matched.length && p.words.some(w => w.length >= 4)) {
+      const m2 = all.filter(it => agsrMatchFuzzy(p, it));
+      if (m2.length) { matched = m2; fuzzy = true; }
+    }
+  } else {
+    matched = all.filter(it => it.src !== 'data' || ff.source === 'data');   // sem texto: lista as anotações/Grafia (as datas oficiais só aparecem pesquisando ou no filtro "Datas e prazos")
+  }
+  const results = matched.filter(it => agsrPass(it, ff));
+  const facets = { source: {}, status: {}, cat: {} };
+  ['all', 'nota', 'grafia', 'data'].forEach(v => { facets.source[v] = matched.filter(it => agsrPass(it, ff, 'source') && (v === 'all' || it.src === v)).length; });
+  ['all', 'open', 'late', 'done'].forEach(v => {
+    facets.status[v] = matched.filter(it => agsrPass(it, ff, 'status') && (v === 'all' || (it.src === 'nota' && (v === 'done' ? it.done : v === 'open' ? !it.done : it.late)))).length;
+  });
+  Object.keys(AGENDA_CATS).forEach(c => { facets.cat[c] = matched.filter(it => agsrPass(it, ff, 'cat') && it.src === 'nota' && it.cat === c).length; });
+  const mode = (ff.sort === 'rel' && p.empty) ? 'new' : ff.sort;
+  if (mode === 'rel') {
+    results.forEach(it => { it._s = agsrScore(p, it); });
+    results.sort((a, b) => (b._s - a._s) || agsrCmpDate(a, b, -1));
+  } else {
+    results.sort((a, b) => agsrCmpDate(a, b, mode === 'old' ? 1 : -1));
+  }
+  return { p, fuzzy, matched, results, facets, f: ff, mode };
+}
+
+// ---------- marcar o trecho achado ----------
+function agsrRanges(text, terms, fuzzy) {
+  const f = agsrFold(text), r = [];
+  terms.forEach(t => {
+    let i = 0;
+    while ((i = f.indexOf(t, i)) >= 0) { r.push([i, i + t.length]); i += t.length; }
+  });
+  if (fuzzy) {
+    const re = /[a-z0-9]+/g;
+    let m;
+    while ((m = re.exec(f))) {
+      terms.forEach(t => {
+        const max = t.length >= 8 ? 2 : 1;
+        if (t.length >= 4 && Math.abs(m[0].length - t.length) <= max && agsrLev(t, m[0], max) <= max) r.push([m.index, m.index + m[0].length]);
+      });
+    }
+  }
+  r.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  const out = [];
+  r.forEach(x => { const l = out[out.length - 1]; if (l && x[0] <= l[1]) { if (x[1] > l[1]) l[1] = x[1]; } else out.push([x[0], x[1]]); });
+  return out;
+}
+function agsrMarkHtml(text, terms, fuzzy, max) {
+  text = String(text == null ? '' : text);
+  const r = agsrRanges(text, terms, fuzzy);
+  let a = 0, b = text.length;
+  if (max && text.length > max) {
+    const c = r.length ? r[0][0] : 0;
+    a = Math.max(0, c - Math.floor(max * 0.3));
+    b = Math.min(text.length, a + max);
+    if (b - a < max) a = Math.max(0, b - max);
+    if (a > 0) { const sp = text.indexOf(' ', a); if (sp >= 0 && sp < c) a = sp + 1; }
+  }
+  let html = a > 0 ? '…' : '', pos = a;
+  r.forEach(x => {
+    if (x[1] <= a || x[0] >= b) return;
+    const s = Math.max(x[0], a), e = Math.min(x[1], b);
+    html += escapeHtml(text.slice(pos, s)) + '<mark>' + escapeHtml(text.slice(s, e)) + '</mark>';
+    pos = e;
+  });
+  html += escapeHtml(text.slice(pos, b));
+  if (b < text.length) html += '…';
+  return html;
+}
+
+// ---------- um resultado ----------
+function agsrItemHtml(it, ctx) {
+  const k = AGSR_KIND[it.kind] || AGSR_KIND.nota;
+  const color = (it.src === 'nota' && it.cat) ? AGENDA_CATS[it.cat].color : k.color;
+  const d = agsrDateInfo(it.key).d, yr = d.getFullYear();
+  const rel = agendaRelativeLabel(it.key) || d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+  let meta = '<span class="agsr-src">' + (it.src === 'grafia' ? '📝 ' : '') + escapeHtml(k.label) + '</span>';
+  if (it.time) meta += '<span class="agsr-time">' + escapeHtml(it.time) + '</span>';
+  if (it.src === 'nota' && it.cat) meta += agendaCatBadge(it.cat);
+  if (it.src === 'nota' && it.done) meta += '<span class="agsr-flag agsr-flag-ok">✓ feita</span>';
+  else if (it.late) meta += '<span class="agsr-flag agsr-flag-late">atrasada</span>';
+  if (it.src === 'grafia' && it.anexos) meta += '<span class="agsr-time">📎 ' + it.anexos + '</span>';
+  let body = '';
+  if (it.title) body += '<div class="agsr-title">' + agsrMarkHtml(it.title, ctx.terms, ctx.fuzzy, 140) + '</div>';
+  if (it.text) body += '<div class="agsr-text">' + agsrMarkHtml(it.text, ctx.terms, ctx.fuzzy, it.src === 'grafia' ? 180 : 260) + '</div>';
+  const act = (it.src === 'nota' && !it.done)
+    ? '<button type="button" class="agsr-act" data-act="done" data-rid="' + escapeHtml(it.id) + '" title="Marcar como feita" aria-label="' + escapeHtml('Marcar como feita: ' + it.text.slice(0, 80)) + '">✓</button>' : '';
+  return '<li class="agsr-li' + (it.done ? ' is-done' : '') + '">' +
+    '<button type="button" class="agsr-main" data-rid="' + escapeHtml(it.id) + '" style="--k:' + color + '">' +
+      '<span class="agsr-date"><b>' + d.getDate() + '</b><small>' + AGENDA_MONTH_NAMES[d.getMonth()].slice(0, 3) + '</small>' + (yr !== AGENDA_YEAR ? '<small class="agsr-yr">' + yr + '</small>' : '') + '</span>' +
+      '<span class="agsr-body"><span class="agsr-meta">' + meta + '<span class="agsr-when">' + escapeHtml(rel) + '</span></span>' + body + '</span>' +
+    '</button>' + act + '</li>';
+}
+function agsrListHtml(results, ctx, limit, grouped) {
+  let html = '<ul class="agsr-ul">', last = '';
+  results.slice(0, limit).forEach(it => {
+    if (grouped) {
+      const g = it.key.slice(0, 7);
+      if (g !== last) { last = g; html += '<li class="agsr-group" role="presentation">' + AGENDA_MONTH_NAMES[Number(g.slice(5)) - 1] + ' de ' + g.slice(0, 4) + '</li>'; }
+    }
+    html += agsrItemHtml(it, ctx);
+  });
+  return html + '</ul>';
+}
+
+// ---------- abrir um resultado ----------
+function agsrActivate(rid, opener, side) {
+  const it = AGSR.index.get(rid);
+  if (!it) return;
+  AGSR.returnRid = rid; AGSR.returnSide = !!side;
+  if (AGSR.open && AGSR.q.trim()) agsrPushRecent(AGSR.q);
+  if (it.src === 'grafia') { if (typeof grafiaOpenNote === 'function') grafiaOpenNote(it.gid, opener); return; }
+  const d = agsrDateInfo(it.key).d;
+  if (d.getFullYear() === AGENDA_YEAR) {
+    agendaCurrentMonth = d.getMonth(); agendaFocusDay = d.getDate();
+    agendaRenderCalendar();
+  }
+  agendaOpenNoteModal(it.key);
+}
+async function agsrDone(rid, btn) {
+  const it = AGSR.index.get(rid);
+  if (!it || it.src !== 'nota') return;
+  await agendaQuickDone(it.key, it.idx, btn);
+  agsrScheduleRender();
+}
+// Chamado por agendaCloseNoteModal: devolve o foco ao resultado de onde a pessoa veio.
+function agsrAfterNoteClose() {
+  let root = null;
+  if (AGSR.open) root = document.getElementById('agsrModal');
+  else if (AGSR.returnSide) root = document.getElementById('agendaMonthList');
+  if (!root) return false;
+  const sel = '.agsr-main[data-rid="' + String(AGSR.returnRid).replace(/["\\]/g, '\\$&') + '"]';
+  const t = (AGSR.returnRid && root.querySelector(sel)) || (AGSR.open ? document.getElementById('agsrInput') : null);
+  if (!t) return false;
+  try { t.focus({ preventScroll: true }); } catch (e) { /* ignora */ }
+  return true;
+}
+function agsrPushRecent(q) {
+  q = String(q || '').trim();
+  if (q.length < 2) return;
+  AGSR.recents = [q].concat(AGSR.recents.filter(x => x.toLowerCase() !== q.toLowerCase())).slice(0, 6);
+}
+
+// ---------- estilo ----------
+function agsrEnsureStyle() {
+  if (document.getElementById('agsrStyle')) return;
+  const st = document.createElement('style');
+  st.id = 'agsrStyle';
+  st.textContent = `
+    .agsr-ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; --s-ink:var(--ink,#2c2620); --s-muted:var(--ink-muted,#6f6551); --s-line:var(--rule-line,#d3c495); --s-card:var(--paper-alt,#fffaf0); }
+    .agsr-box .agsr-ul { --s-ink:#2c2620; --s-muted:#6f6551; --s-line:#d3c495; --s-card:rgba(255,255,255,.7); }
+    .agsr-li { display:flex; align-items:stretch; gap:6px; }
+    .agsr-main { flex:1 1 auto; min-width:0; display:flex; gap:10px; text-align:left; font:inherit; color:var(--s-ink); background:var(--s-card); border:1px solid var(--s-line); border-left:4px solid var(--k,#2f5d8a); border-radius:10px; padding:9px 11px; cursor:pointer; }
+    .agsr-main:hover { border-color:var(--k,#2f5d8a); }
+    .agsr-main:focus-visible, .agsr-act:focus-visible, .agsr-chip:focus-visible, .agsr-more:focus-visible { outline:2px solid #1f3d33; outline-offset:2px; }
+    .agsr-date { flex:0 0 auto; width:42px; display:flex; flex-direction:column; align-items:center; line-height:1.05; text-align:center; }
+    .agsr-date b { font-size:20px; font-weight:800; }
+    .agsr-date small { font-size:11px; text-transform:uppercase; letter-spacing:.03em; color:var(--s-muted); }
+    .agsr-date .agsr-yr { font-weight:800; }
+    .agsr-body { flex:1 1 auto; min-width:0; }
+    .agsr-meta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; font-size:12px; color:var(--s-muted); margin-bottom:3px; }
+    .agsr-src { font-weight:800; color:var(--k,#2f5d8a); }
+    .agsr-time { font-weight:700; }
+    .agsr-when { margin-left:auto; white-space:nowrap; }
+    .agsr-flag { font-weight:800; padding:0 6px; border-radius:8px; border:1px solid currentColor; }
+    .agsr-flag-ok { color:#3f7d55; } .agsr-flag-late { color:#b3413a; }
+    .agsr-title { font-weight:800; font-size:15px; line-height:1.3; overflow-wrap:anywhere; }
+    .agsr-text { font-size:15px; line-height:1.38; white-space:pre-line; overflow-wrap:anywhere; }
+    .agsr-title mark, .agsr-text mark { background:rgba(240,200,60,.65); color:#2c2620; border-radius:3px; padding:0 1px; }
+    .agsr-li.is-done .agsr-text { opacity:.7; text-decoration:line-through; text-decoration-thickness:1px; }
+    .agsr-act { flex:0 0 auto; width:44px; border:1px solid var(--s-line); background:var(--s-card); color:#3f7d55; border-radius:10px; font-size:18px; font-weight:800; cursor:pointer; }
+    .agsr-act:hover { background:rgba(63,125,85,.18); border-color:#3f7d55; }
+    .agsr-act:disabled { opacity:.5; cursor:progress; }
+    .agsr-group { position:sticky; top:0; z-index:1; margin:6px 0 0; padding:4px 2px; font-size:13px; font-weight:800; color:#1f3d33; background:#f8f2e4; border-bottom:1px solid #d3c495; }
+    .agsr-more { align-self:center; font:inherit; font-weight:700; padding:9px 18px; margin:8px 0 2px; border-radius:999px; border:1px solid #1f3d33; background:transparent; color:#1f3d33; cursor:pointer; }
+    .agsr-empty { margin:10px 2px; font-size:15px; line-height:1.45; color:#4a4136; }
+    .agsr-overlay { display:none; position:fixed; inset:0; z-index:990; background:rgba(20,16,10,.55); align-items:flex-start; justify-content:center; padding:4vh 16px; box-sizing:border-box; }
+    .agsr-box { background:#f8f2e4; color:#2c2620; width:100%; max-width:780px; max-height:92vh; display:flex; flex-direction:column; border-radius:6px 14px 14px 6px; border-left:8px solid #1f3d33; box-shadow:0 16px 34px rgba(0,0,0,.3); padding:14px 18px 12px; box-sizing:border-box; font-family:'Lora', Georgia, 'Times New Roman', serif; }
+    .agsr-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
+    .agsr-head h3 { margin:0; font-size:20px; font-style:italic; font-weight:700; }
+    .agsr-x { background:none; border:0; font-size:30px; line-height:1; cursor:pointer; color:#6f6551; padding:0 10px; min-height:44px; border-radius:8px; }
+    .agsr-x:hover { background:#efe4cb; }
+    .agsr-inputrow { display:flex; align-items:center; gap:6px; background:#fff; border:2px solid #1f3d33; border-radius:999px; padding:0 6px 0 14px; }
+    .agsr-inputrow:focus-within { box-shadow:0 0 0 3px rgba(31,61,51,.2); }
+    .agsr-inputrow input::-webkit-search-cancel-button { -webkit-appearance:none; appearance:none; display:none; }
+    .agsr-inputrow input { flex:1 1 auto; min-width:0; border:0; outline:0; background:transparent; font:inherit; font-size:16px; color:#2c2620; min-height:46px; }
+    .agsr-clear { border:0; background:none; font-size:15px; color:#6f6551; cursor:pointer; min-width:40px; min-height:40px; border-radius:50%; }
+    .agsr-clear[hidden] { display:none; }
+    .agsr-help { margin:6px 4px 0; font-size:12.5px; color:#6f6551; line-height:1.4; }
+    .agsr-srcrow { margin-top:8px; padding-bottom:2px; }
+    .agsr-filters { margin-top:2px; }
+    .agsr-filters > summary { cursor:pointer; font-size:13.5px; font-weight:800; color:#1f3d33; padding:6px 2px; list-style:revert; }
+    .agsr-chiprow { display:flex; gap:6px; overflow-x:auto; padding:3px 1px 6px; scrollbar-width:thin; }
+    .agsr-chip { flex:0 0 auto; font:inherit; font-size:13.5px; font-weight:700; border:1px solid #d3c495; background:transparent; color:#2c2620; border-radius:999px; padding:6px 12px; min-height:36px; cursor:pointer; white-space:nowrap; }
+    .agsr-chip[aria-pressed="true"] { background:#1f3d33; color:#fff; border-color:#1f3d33; }
+    .agsr-chip b { font-weight:800; opacity:.75; margin-left:5px; }
+    .agsr-chip.is-zero:not([aria-pressed="true"]) { opacity:.5; }
+    .agsr-chip .agsr-dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--cat); margin-right:6px; }
+    .agsr-selects { display:flex; flex-wrap:wrap; gap:8px 14px; padding:2px 1px 4px; font-size:13px; font-weight:700; }
+    .agsr-selects label { display:flex; align-items:center; gap:6px; }
+    .agsr-selects select { font:inherit; font-size:14px; font-weight:600; padding:6px 8px; border-radius:8px; border:1px solid #d3c495; background:#fff; color:#2c2620; min-height:36px; }
+    .agsr-summary { margin:8px 2px 6px; font-size:13.5px; font-weight:700; color:#4a4136; }
+    .agsr-hints { margin:0 2px 6px; display:flex; flex-direction:column; gap:4px; }
+    .agsr-hint { font-size:13px; color:#6f6551; line-height:1.4; }
+    .agsr-hint button { font:inherit; font-size:13px; font-weight:800; color:#1f3d33; background:none; border:0; padding:2px 4px; text-decoration:underline; cursor:pointer; }
+    .agsr-list { flex:1 1 auto; min-height:120px; overflow:auto; padding-right:2px; }
+    .agsr-foot { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; margin-top:8px; padding-top:8px; border-top:1px dashed #d3c495; }
+    .agsr-foot button { font:inherit; font-size:14px; font-weight:700; padding:8px 14px; min-height:40px; border-radius:8px; border:1px solid #1f3d33; background:transparent; color:#1f3d33; cursor:pointer; }
+    .agsr-foot button:disabled { opacity:.45; cursor:default; }
+    .agsr-welcome h4 { margin:8px 0 4px; font-size:14px; }
+    .agsr-welcome ul { margin:0 0 6px; padding-left:20px; font-size:14px; line-height:1.5; }
+    .agsr-recent { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 8px; }
+    .agsr-side-full { display:block; width:100%; margin-top:8px; font:inherit; font-weight:800; font-size:13px; padding:8px 10px; border-radius:10px; border:1px dashed var(--rule-line,#d3c495); background:transparent; color:var(--cover,#1f3d33); cursor:pointer; }
+    @media (max-width:600px) {
+      .agsr-overlay { padding:0; }
+      .agsr-box { max-width:none; max-height:none; height:100%; border-radius:0; border-left-width:5px; padding:10px 12px 10px; }
+      @supports (height:100dvh) { .agsr-box { height:100dvh; } }
+    }
+    @media print { .agsr-overlay { display:none !important; } }
+  `;
+  document.head.appendChild(st);
+}
+
+// ---------- tela cheia ----------
+function agsrEnsure() {
+  agsrEnsureStyle();
+  if (document.getElementById('agsrModal')) return;
+  const chip = (f, v, label, extra) => '<button type="button" class="agsr-chip" data-f="' + f + '" data-v="' + v + '" aria-pressed="false"' + (extra || '') + '>' + label + '<b></b></button>';
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `
+    <div id="agsrModal" class="agsr-overlay" role="presentation">
+      <div class="agsr-box" role="dialog" aria-modal="true" aria-labelledby="agsrTitle">
+        <div class="agsr-head">
+          <h3 id="agsrTitle">Pesquisar na agenda</h3>
+          <button type="button" class="agsr-x" id="agsrX" aria-label="Fechar a pesquisa">&times;</button>
+        </div>
+        <div class="agsr-inputrow" role="search">
+          <span aria-hidden="true">🔍</span>
+          <input type="search" id="agsrInput" maxlength="200" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="Anotações, Grafia, datas, prazos…" aria-label="Pesquisar nas anotações, no Grafia e nas datas" aria-describedby="agsrHelp">
+          <button type="button" class="agsr-clear" id="agsrClear" hidden aria-label="Limpar o texto da pesquisa">✕</button>
+        </div>
+        <p class="agsr-help" id="agsrHelp">Dicas: <b>"frase exata"</b> · <b>-palavra</b> exclui · <b>#visita</b> só esse tipo · <b>15/03</b>, <b>março</b> ou <b>14:30</b>. Sem diferenciar acento.</p>
+        <div class="agsr-chiprow agsr-srcrow" role="group" aria-label="Onde procurar">
+          ${chip('source', 'all', 'Tudo')}${chip('source', 'nota', 'Minhas anotações')}${chip('source', 'grafia', '📝 Grafia')}${chip('source', 'data', 'Datas e prazos')}
+        </div>
+        <details class="agsr-filters" id="agsrFilters">
+          <summary>Mais filtros <span id="agsrFilterCount"></span></summary>
+          <div class="agsr-chiprow" role="group" aria-label="Situação da anotação">
+            ${chip('status', 'all', 'Qualquer situação')}${chip('status', 'open', '○ Pendentes')}${chip('status', 'late', '⚠ Atrasadas')}${chip('status', 'done', '✓ Feitas')}
+          </div>
+          <div class="agsr-chiprow" role="group" aria-label="Tipo da anotação">
+            ${chip('cat', '', 'Todos os tipos')}${Object.keys(AGENDA_CATS).map(c => chip('cat', c, '<span class="agsr-dot" style="--cat:' + AGENDA_CATS[c].color + '"></span>' + AGENDA_CATS[c].label)).join('')}
+          </div>
+          <div class="agsr-selects">
+            <label>Período <select id="agsrPeriod"></select></label>
+            <label>Ordem <select id="agsrSort"><option value="rel">Mais parecidas</option><option value="new">Mais recentes</option><option value="old">Mais antigas</option></select></label>
+          </div>
+        </details>
+        <div class="agsr-summary" id="agsrSummary" aria-live="polite"></div>
+        <div class="agsr-hints" id="agsrHints"></div>
+        <div class="agsr-list" id="agsrList"></div>
+        <div class="agsr-foot">
+          <button type="button" id="agsrReset">Limpar filtros</button>
+          <button type="button" id="agsrCopy">📋 Copiar a lista</button>
+        </div>
+      </div>
+    </div>`;
+  document.body.appendChild(wrap.firstElementChild);
+  const m = document.getElementById('agsrModal');
+  const input = document.getElementById('agsrInput');
+
+  m.addEventListener('mousedown', ev => { m.__downOnBg = (ev.target === m); });
+  m.addEventListener('click', ev => {
+    if (ev.target === m && m.__downOnBg) { agsrClose(); return; }
+    const t = ev.target;
+    const chipB = t.closest && t.closest('.agsr-chip[data-f]');
+    if (chipB) {
+      const f = chipB.dataset.f, v = chipB.dataset.v;
+      if (f === 'cat') AGSR.cat = (AGSR.cat === v) ? '' : v; else AGSR[f] = v;
+      AGSR.limit = 60; agsrRender(); chipB.focus(); return;
+    }
+    const act = t.closest && t.closest('.agsr-act[data-act="done"]');
+    if (act) { agsrDone(act.dataset.rid, act); return; }
+    const main = t.closest && t.closest('.agsr-main');
+    if (main) { agsrActivate(main.dataset.rid, main, false); return; }
+    const rq = t.closest && t.closest('[data-q]');
+    if (rq) { input.value = rq.dataset.q; AGSR.q = rq.dataset.q; AGSR.limit = 60; agsrRender(); input.focus(); return; }
+    const preset = t.closest && t.closest('[data-preset]');
+    if (preset) { agsrPreset(preset.dataset.preset); return; }
+    if (t.closest && t.closest('#agsrMore')) { AGSR.limit += 60; agsrRender(); return; }
+    if (t.closest && t.closest('[data-hint="sync"]')) { if (typeof agendaOpenSyncModal === 'function') agendaOpenSyncModal(); return; }
+    if (t.closest && t.closest('[data-hint="grafia"]')) { if (typeof grafiaOpenPanel === 'function') grafiaOpenPanel(); return; }
+  });
+  document.getElementById('agsrX').addEventListener('click', agsrClose);
+  document.getElementById('agsrClear').addEventListener('click', () => { input.value = ''; AGSR.q = ''; agsrRender(); input.focus(); });
+  document.getElementById('agsrReset').addEventListener('click', () => agsrResetFilters());
+  document.getElementById('agsrCopy').addEventListener('click', agsrCopy);
+  document.getElementById('agsrPeriod').addEventListener('change', ev => { AGSR.period = ev.target.value; AGSR.limit = 60; agsrRender(); });
+  document.getElementById('agsrSort').addEventListener('change', ev => { AGSR.sort = ev.target.value; agsrRender(); });
+  input.addEventListener('input', () => {
+    clearTimeout(AGSR.timer);
+    AGSR.timer = setTimeout(() => { AGSR.q = input.value; AGSR.limit = 60; agsrRender(); }, 120);
+  });
+  m.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); agsrClose(); return; }
+    if (ev.key === 'Tab') {
+      const items = Array.from(m.querySelectorAll('button, input, select, summary')).filter(el => !el.disabled && !el.hidden && el.offsetParent !== null);
+      if (!items.length) return;
+      const first = items[0], last = items[items.length - 1];
+      if (!m.contains(document.activeElement)) { ev.preventDefault(); first.focus(); }
+      else if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+      else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+      return;
+    }
+    if (ev.key === 'Enter' && ev.target === input) {
+      ev.preventDefault();
+      clearTimeout(AGSR.timer); AGSR.q = input.value; agsrRender(); agsrPushRecent(AGSR.q);
+      const f = m.querySelector('.agsr-main'); if (f) f.focus();
+      return;
+    }
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      const mains = Array.from(m.querySelectorAll('.agsr-list .agsr-main'));
+      if (!mains.length) return;
+      if (ev.target === input) { if (ev.key === 'ArrowDown') { ev.preventDefault(); mains[0].focus(); } return; }
+      const i = mains.indexOf(document.activeElement);
+      if (i < 0) return;
+      ev.preventDefault();
+      if (ev.key === 'ArrowUp' && i === 0) { input.focus(); return; }
+      const t = mains[Math.min(mains.length - 1, Math.max(0, i + (ev.key === 'ArrowDown' ? 1 : -1)))];
+      t.focus(); t.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (ev.key === '/' && ev.target !== input && !/^(SELECT|TEXTAREA)$/.test(ev.target.tagName || '')) { ev.preventDefault(); input.focus(); input.select(); }
+  });
+}
+function agsrOpen(q) {
+  if (typeof sessionEncKey !== 'undefined' && !sessionEncKey) return;   // app trancado
+  agsrEnsure();
+  AGSR.lastFocus = document.activeElement;
+  if (typeof q === 'string') AGSR.q = q.trim().slice(0, 200);
+  AGSR.open = true; AGSR.limit = 60; AGSR.lastHtml = '';
+  const m = document.getElementById('agsrModal');
+  m.style.display = 'flex';
+  if (typeof grafiaEnsureStarted === 'function') grafiaEnsureStarted();
+  const input = document.getElementById('agsrInput');
+  input.value = AGSR.q;
+  const det = document.getElementById('agsrFilters');
+  det.open = agsrAdvancedCount() > 0;
+  agsrRender();
+  input.focus(); input.select();
+}
+function agsrClose() {
+  const m = document.getElementById('agsrModal');
+  if (!m || !AGSR.open) return;
+  clearTimeout(AGSR.timer);
+  AGSR.open = false;
+  m.style.display = 'none';
+  const t = AGSR.lastFocus;
+  if (t && document.contains(t) && typeof t.focus === 'function') { try { t.focus({ preventScroll: true }); } catch (e) { /* ignora */ } }
+}
+function agsrOnLock() {   // trancou o app: nada de anotação fica na memória nem na tela
+  clearTimeout(AGSR.timer);
+  AGSR.open = false; AGSR.q = ''; AGSR.recents = []; AGSR.lastHtml = ''; AGSR.results = [];
+  AGSR.index = new Map(); AGSR.byKey = new Map(); AGSR.returnRid = '';
+  agsrNormMemo.clear();
+  const m = document.getElementById('agsrModal');
+  if (m) { m.style.display = 'none'; const l = document.getElementById('agsrList'); if (l) l.innerHTML = ''; const i = document.getElementById('agsrInput'); if (i) i.value = ''; }
+}
+function agsrAdvancedCount() { return (AGSR.status !== 'all') + (AGSR.cat ? 1 : 0) + (AGSR.period !== 'all'); }
+function agsrActiveFilterCount() { return (AGSR.source !== 'all') + (AGSR.status !== 'all') + (AGSR.cat ? 1 : 0) + (AGSR.period !== 'all'); }
+function agsrResetFilters() {
+  AGSR.source = 'all'; AGSR.status = 'all'; AGSR.cat = ''; AGSR.period = 'all'; AGSR.sort = 'rel'; AGSR.limit = 60;
+  const s = document.getElementById('agsrSort'); if (s) s.value = 'rel';
+  agsrRender();
+}
+function agsrPreset(name) {
+  agsrResetFilters();
+  if (name === 'open') AGSR.status = 'open';
+  else if (name === 'late') AGSR.status = 'late';
+  else if (name === 'done') AGSR.status = 'done';
+  else if (name === 'next30') { AGSR.period = 'next30'; AGSR.source = 'nota'; }
+  else if (name === 'grafia') AGSR.source = 'grafia';
+  agsrRender();
+}
+function agsrScheduleRender() {   // chamado quando a agenda/Grafia mudam com a tela aberta
+  if (!AGSR.open) return;
+  clearTimeout(AGSR.renderTimer);
+  AGSR.renderTimer = setTimeout(agsrRender, 60);
+}
+function agsrRefresh() { agsrScheduleRender(); }
+
+function agsrWelcomeHtml() {
+  let notes = 0, days = new Set(), g = 0, minY = '', maxY = '';
+  AGSR.index.forEach(it => {
+    if (it.src === 'nota') { notes++; days.add(it.key); const y = it.key.slice(0, 4); if (!minY || y < minY) minY = y; if (!maxY || y > maxY) maxY = y; }
+    else if (it.src === 'grafia') g++;
+  });
+  const btn = (p, label) => '<button type="button" class="agsr-chip" data-preset="' + p + '">' + label + '</button>';
+  const rec = AGSR.recents.length ? '<h4>Buscas recentes <small style="font-weight:600;color:#6f6551">(só nesta sessão)</small></h4><div class="agsr-recent">' + AGSR.recents.map(q => '<button type="button" class="agsr-chip" data-q="' + escapeHtml(q) + '">' + escapeHtml(q) + '</button>').join('') + '</div>' : '';
+  return '<div class="agsr-welcome">' +
+    '<p class="agsr-empty">' + (notes ? 'Você tem <b>' + notes + '</b> ' + (notes === 1 ? 'anotação' : 'anotações') + ' em <b>' + days.size + '</b> ' + (days.size === 1 ? 'dia' : 'dias') + (minY && minY !== maxY ? ' (de ' + minY + ' a ' + maxY + ')' : '') + (g ? ' e <b>' + g + '</b> ' + (g === 1 ? 'nota' : 'notas') + ' do Grafia' : '') + '. Digite acima para procurar em tudo isso, ou comece por um atalho:' : 'Digite acima para procurar feriados, pagamentos e prazos do MDS. As anotações aparecem aqui quando a agenda estiver sincronizada.') + '</p>' +
+    '<div class="agsr-recent">' + btn('open', '○ Pendentes') + btn('late', '⚠ Atrasadas') + btn('next30', 'Próximos 30 dias') + btn('done', '✓ Feitas') + (g ? btn('grafia', '📝 Só Grafia') : '') + '</div>' +
+    rec +
+    '<h4>Exemplos</h4><ul><li><b>visita família</b> — anotações com as duas palavras</li><li><b>"reunião de equipe"</b> — a frase exata</li><li><b>CRAS -visita</b> — com CRAS, mas sem “visita”</li><li><b>#grupo março</b> — só o tipo Grupo, em março</li><li><b>14:30</b> ou <b>15/03</b> — por horário ou data</li></ul></div>';
+}
+
+function agsrRender() {
+  if (!AGSR.open) return;
+  const el = document.getElementById('agsrList');
+  if (!el) return;
+  const f = { source: AGSR.source, status: AGSR.status, cat: AGSR.cat, period: AGSR.period, sort: AGSR.sort };
+  const R = agsrRunQuery(AGSR.q, f);
+  AGSR.results = R.results;
+  const m = document.getElementById('agsrModal');
+  // chips: marcados e com contagem
+  m.querySelectorAll('.agsr-chip[data-f]').forEach(b => {
+    const ff = b.dataset.f, v = b.dataset.v;
+    const cur = ff === 'cat' ? (R.f.cat || '') : AGSR[ff];
+    const n = ff === 'cat' ? (v ? R.facets.cat[v] : null) : R.facets[ff][v];
+    b.setAttribute('aria-pressed', cur === v ? 'true' : 'false');
+    const c = b.querySelector('b');
+    if (c) c.textContent = (n == null) ? '' : String(n);
+    b.classList.toggle('is-zero', n === 0);
+  });
+  // período: opções (anos que têm anotações)
+  const years = new Set();
+  AGSR.index.forEach(it => { if (it.src !== 'data') years.add(it.key.slice(0, 4)); });
+  const others = Array.from(years).filter(y => y !== String(AGENDA_YEAR)).sort().reverse();
+  const sig = others.join(',');
+  const ps = document.getElementById('agsrPeriod');
+  if (sig !== AGSR.periodSig || !ps.options.length) {
+    AGSR.periodSig = sig;
+    ps.innerHTML = '<option value="all">Qualquer data</option><option value="year">Este ano (' + AGENDA_YEAR + ')</option><option value="month">Este mês</option><option value="past30">Últimos 30 dias</option><option value="next30">Próximos 30 dias</option>' + others.map(y => '<option value="y' + y + '">Só ' + y + '</option>').join('');
+  }
+  ps.value = AGSR.period;
+  document.getElementById('agsrSort').value = AGSR.sort;
+  const nf = agsrActiveFilterCount(), na = agsrAdvancedCount();
+  document.getElementById('agsrFilterCount').textContent = na ? '(' + na + (na === 1 ? ' ativo)' : ' ativos)') : '';
+  document.getElementById('agsrClear').hidden = !document.getElementById('agsrInput').value;
+  // avisos sobre o que está fora da busca
+  const hints = [];
+  if (!agendaSyncCode) hints.push('As anotações da Agenda só aparecem aqui com o código de sincronização. <button type="button" data-hint="sync">Definir código</button>');
+  else if (agendaSyncState === 'connecting' || agendaSyncState === '') hints.push('Carregando as anotações da nuvem… os resultados podem estar incompletos.');
+  else if (agendaSyncState === 'error') hints.push('Sem conexão com a nuvem: a busca mostra só o que já foi carregado.');
+  const gs = (typeof grafiaSearchState === 'function') ? grafiaSearchState() : null;
+  if (gs && gs.state !== 'ok') hints.push((gs.state === 'connecting' ? 'Conectando ao Grafia…' : 'As notas do Grafia ainda não estão na pesquisa.') + (gs.state === 'connecting' ? '' : ' <button type="button" data-hint="grafia">Conectar o Grafia</button>'));
+  document.getElementById('agsrHints').innerHTML = hints.map(h => '<div class="agsr-hint">' + h + '</div>').join('');
+  // lista
+  const welcome = R.p.empty && nf === 0;
+  const summary = document.getElementById('agsrSummary');
+  const copyBtn = document.getElementById('agsrCopy');
+  let html, sumText;
+  if (welcome) {
+    html = agsrWelcomeHtml(); sumText = '';
+  } else if (!R.results.length) {
+    sumText = 'Nenhum resultado';
+    const tips = [];
+    if (nf) tips.push('Há filtros ligados: <button type="button" class="agsr-chip" data-preset="none">Limpar filtros</button>');
+    if (R.p.words.length > 1) tips.push('Tente menos palavras: todas elas precisam aparecer.');
+    if (R.p.excl.length) tips.push('Confira as palavras com “-”: elas excluem resultados.');
+    html = '<p class="agsr-empty">Nada encontrado' + (AGSR.q.trim() ? ' para <b>“' + escapeHtml(AGSR.q.trim()) + '”</b>' : '') + '.</p>' + (tips.length ? '<div class="agsr-hints">' + tips.map(t => '<div class="agsr-hint">' + t + '</div>').join('') + '</div>' : '');
+  } else {
+    const n = R.results.length;
+    sumText = n + (n === 1 ? ' resultado' : ' resultados') + (R.fuzzy ? ' aproximados — nenhum com a grafia exata; mostrei palavras parecidas' : '');
+    const ctx = { terms: agsrTerms(R.p), fuzzy: R.fuzzy };
+    html = agsrListHtml(R.results, ctx, AGSR.limit, R.mode !== 'rel');
+    if (n > AGSR.limit) html += '<div style="text-align:center"><button type="button" class="agsr-more" id="agsrMore">Mostrar mais (' + (n - AGSR.limit) + ' restantes)</button></div>';
+  }
+  summary.textContent = sumText;
+  copyBtn.disabled = welcome || !R.results.length;
+  if (html === AGSR.lastHtml) return;
+  AGSR.lastHtml = html;
+  // mantém o foco no mesmo resultado quando a lista é refeita (ex.: depois de concluir uma anotação)
+  const ae = document.activeElement;
+  const keepRid = (ae && el.contains(ae) && ae.dataset) ? ae.dataset.rid : '';
+  const keepScroll = el.scrollTop;
+  el.innerHTML = html;
+  el.scrollTop = keepScroll;
+  if (keepRid) {
+    const again = el.querySelector('.agsr-main[data-rid="' + keepRid.replace(/["\\]/g, '\\$&') + '"]');
+    if (again) again.focus({ preventScroll: true });
+  }
+}
+
+function agsrCopy() {
+  const lines = AGSR.results.map(it => {
+    const d = agsrDateInfo(it.key).d;
+    const ds = agsrPad2(d.getDate()) + '/' + agsrPad2(d.getMonth() + 1) + '/' + d.getFullYear();
+    const head = [ds, it.time || '', it.src === 'nota' && it.cat ? '[' + AGENDA_CATS[it.cat].label + ']' : '', it.src === 'grafia' ? 'Grafia:' : (it.src === 'data' ? AGSR_KIND[it.kind].label + ':' : '')].filter(Boolean).join(' ');
+    const body = it.src === 'grafia' ? (it.title + (it.text ? ' — ' + it.text.replace(/\s+/g, ' ').slice(0, 200) : '')) : (it.src === 'data' ? it.title : it.text.replace(/\s+/g, ' '));
+    return head + ' ' + body + (it.done ? ' (feita)' : '');
+  });
+  const text = lines.join('\n');
+  const done = () => agendaToast('Lista copiada (' + lines.length + (lines.length === 1 ? ' item' : ' itens') + ').');
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => agsrCopyFallback(text, done));
+  else agsrCopyFallback(text, done);
+}
+function agsrCopyFallback(text, done) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:-1000px;opacity:0';
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+    done();
+  } catch (e) { agendaToast('Não consegui copiar. Selecione e copie manualmente.', 'error'); }
+}
+
+// ---------- destaque no calendário (mesma regra da busca) ----------
+let agsrCellCache = { raw: null, p: null };
+function agsrCellParsed() {
+  if (agsrCellCache.raw !== agendaSearchQuery) agsrCellCache = { raw: agendaSearchQuery, p: agsrParse(agendaSearchQuery) };
+  return agsrCellCache.p;
+}
+function agsrEntryHit(text, time, cat) {
+  const p = agsrCellParsed();
+  if (!agsrHasPositive(p)) return !!p.cat && cat === p.cat;
+  if (p.cat && cat !== p.cat) return false;
+  const f = ' ' + agsrN(text + ' ' + (time || '').replace(':', ' ') + ' ' + (cat && AGENDA_CATS[cat] ? AGENDA_CATS[cat].label : '')) + ' ';
+  return p.words.every(w => f.indexOf(w) >= 0) && p.phrases.every(ph => f.indexOf(ph) >= 0) && !p.excl.some(x => f.indexOf(x) >= 0);
+}
+function agsrDayHit(key) {
+  const p = agsrCellParsed();
+  if (!agsrHasPositive(p) && !p.cat) return false;
+  const l = AGSR.byKey.get(key);
+  if (!l) return false;
+  return l.some(it => agsrMatchStrict(p, it) && (!p.cat || it.cat === p.cat));
+}
+
+// ---------- lista da lateral ("Neste mês" vira "Resultados da busca") ----------
+function agendaRenderSearchResults(list, summary) {
+  agsrEnsureStyle();
+  const R = agsrRunQuery(agendaSearchQuery, { source: 'all', status: 'all', cat: '', period: 'all', sort: 'rel' });
+  const shown = R.results.slice(0, 25);
+  const n = R.results.length;
+  if (!n) {
+    list.innerHTML = '<p class="agenda-list-empty">Nada encontrado para “' + escapeHtml(agendaSearchQuery) + '”.</p>' +
+      '<button type="button" class="agsr-side-full" data-full="1">Abrir a busca completa (filtros, Grafia, outros anos)</button>';
+  } else {
+    list.innerHTML = agsrListHtml(shown, { terms: agsrTerms(R.p), fuzzy: R.fuzzy }, 25, false) +
+      '<button type="button" class="agsr-side-full" data-full="1">' + (n > shown.length ? 'Ver todos os ' + n + ' resultados na busca completa' : 'Abrir a busca completa (filtros e mais opções)') + '</button>';
+  }
+  list.onclick = (ev) => {
+    const t = ev.target;
+    if (t.closest && t.closest('[data-full]')) { agsrOpen(agendaSearchQuery); return; }
+    const act = t.closest && t.closest('.agsr-act[data-act="done"]');
+    if (act) { agsrDone(act.dataset.rid, act); return; }
+    const main = t.closest && t.closest('.agsr-main');
+    if (main) agsrActivate(main.dataset.rid, main, true);
+  };
+  if (summary) summary.textContent = n + (n === 1 ? ' resultado' : ' resultados') + (R.fuzzy ? ' aproximados' : '') + ' em todas as datas';
   const bd = document.getElementById('agendaBusinessDays');
   if (bd) bd.hidden = true;
 }
+
+// ---------- mascote: "procure nas minhas anotações por …" ----------
+function argoAgSearchQuery(n) {
+  let t = String(n || '').replace(/^(por favor )?(me )?(pesquis\w*|busc\w*|procur\w*|ach\w*|encontr\w*|localiz\w*)\s*/, ' ');
+  t = t.replace(/\b(?:(?:n[aeo]s?|em|d[aeo]s?)\s+)?(?:(?:as|os|a|o|meus?|minhas?|todas?|todos?)\s+)*(?:anotacoes?|notas?|agenda|grafia|lembretes?|compromissos?)\b/g, ' ');
+  t = t.replace(/\b(?:que (?:tenha|tenham|tem|falem?|mencion\w+|cite\w*|contenha\w*|fiz)|com a palavra|com o termo|a palavra|o termo|contendo|escritas?|feitas?|fiz)\b/g, ' ');
+  t = t.replace(/\s+/g, ' ').trim();
+  const stop = /^(que|de|da|do|das|dos|na|no|nas|nos|em|por|sobre|a|o|as|os|e|com|para|pra)\s+|\s+(que|de|da|do|das|dos|na|no|nas|nos|em|por|sobre|a|o|as|os|e|com|para|pra)$/;
+  while (stop.test(t)) t = t.replace(stop, '').trim();
+  return t;
+}
+function argoAgSearchAsk(n) {
+  const q = argoAgSearchQuery(n);
+  if (!q) {
+    return { reply: 'Abro a busca da agenda para você digitar o que procura (anotações de todos os anos, notas do Grafia, feriados e prazos).', mood: 'success', badge: 'Busca',
+      quickActions: [{ label: 'Abrir a busca', run: () => agsrOpen(''), reply: 'Abri a busca.', mood: 'success' }], followups: [] };
+  }
+  const R = agsrRunQuery(q, {});
+  const c = { nota: 0, grafia: 0, data: 0 };
+  R.results.forEach(it => { c[it.src]++; });
+  const total = R.results.length;
+  let reply;
+  if (!total) {
+    reply = 'Não achei nada para “' + q + '” nas anotações, no Grafia nem nas datas.' + (agendaSyncCode ? '' : ' (As anotações só ficam disponíveis com a sincronização da Agenda ligada.)');
+  } else {
+    const parts = [];
+    if (c.nota) parts.push(c.nota + (c.nota === 1 ? ' anotação' : ' anotações'));
+    if (c.grafia) parts.push(c.grafia + (c.grafia === 1 ? ' nota do Grafia' : ' notas do Grafia'));
+    if (c.data) parts.push(c.data + (c.data === 1 ? ' data/prazo' : ' datas/prazos'));
+    reply = 'Achei ' + total + (total === 1 ? ' resultado' : ' resultados') + ' para “' + q + '”: ' + agendaJoinPt(parts) + (R.fuzzy ? ' (aproximados)' : '') + '.\n' +
+      R.results.slice(0, 3).map(it => {
+        const d = agsrDateInfo(it.key).d;
+        const tx = (it.src === 'nota' ? it.text : (it.title || it.text)).replace(/\s+/g, ' ');
+        return '• ' + agsrPad2(d.getDate()) + '/' + agsrPad2(d.getMonth() + 1) + '/' + d.getFullYear() + ' — ' + (tx.length > 70 ? tx.slice(0, 68) + '…' : tx);
+      }).join('\n');
+  }
+  return { reply, mood: total ? 'success' : 'notfound', badge: 'Busca', note: 'Pesquisado neste aparelho; as anotações não saem daqui.',
+    quickActions: [{ label: total ? 'Ver os ' + total + ' resultados' : 'Abrir a busca', run: () => agsrOpen(q), reply: 'Abri a busca por “' + q + '”.', mood: 'success' }], followups: [] };
+}
+/* ===== AGSR-FIM ================================================================ */
 
 function agendaRenderMonthList() {
   const list = document.getElementById('agendaMonthList');
@@ -23664,6 +24484,7 @@ function agendaCloseNoteModal() {
     // Item da lista que sumiu (nota apagada): cai no dia do calendário.
     if (!target) target = document.querySelector('#agendaCalendarGrid .agenda-day-cell[data-day="' + day + '"]');
   }
+  if (typeof agsrAfterNoteClose === 'function' && agsrAfterNoteClose()) return;   // veio da busca: volta ao resultado
   if (target && typeof target.focus === 'function') {
     try { target.focus({ preventScroll: true }); } catch (e) { /* ignora */ }
   }

@@ -64,6 +64,7 @@
     const m = document.getElementById('agendaNoteModal');
     if (box && m && m.style.display === 'flex' && typeof agendaSelectedKey === 'string' && agendaSelectedKey) grafiaRenderDayBox(agendaSelectedKey);
     renderPanel();
+    if (typeof agsrRefresh === 'function') agsrRefresh();   // busca completa aberta: inclui as notas que chegaram
   }
 
   function setState(s) {
@@ -145,6 +146,16 @@
     })();
     return starting;
   }
+
+  // ---------- busca completa da agenda (agsr* em app.js) ----------
+  // Devolve as notas já carregadas (só leitura, só na memória); vazio se trancado ou não conectado.
+  window.grafiaSearchNotes = function () {
+    if (!unlocked()) return [];
+    return Object.keys(byId).map((id) => { const n = byId[id]; return { id: n.id, title: n.title, date: n.date, text: noteText(n), anexos: n.anexos }; });
+  };
+  window.grafiaSearchState = function () { return { state: state, total: total, linked: wasLinked() }; };
+  window.grafiaOpenNote = function (id, opener) { openNote(id, opener); };
+  window.grafiaEnsureStarted = function () { if (unlocked() && !starting && wasLinked()) start(); };
 
   // ---------- chamadas do app.js ----------
   window.grafiaOnLock = function () {
