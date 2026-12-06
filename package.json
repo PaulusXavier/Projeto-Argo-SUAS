@@ -33,7 +33,8 @@
     "test:atualizacao": "node scripts/teste-atualizacao.mjs",
     "test:cadunico": "node scripts/teste-cadunico.mjs",
     "test:qualidade": "node scripts/teste-qualidade.mjs",
-    "test:ia-extra": "node scripts/teste-ia-extra.mjs"
+    "test:ia-extra": "node scripts/teste-ia-extra.mjs",
+    "test:busca-agenda": "node scripts/teste-busca-agenda.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.24.0"
