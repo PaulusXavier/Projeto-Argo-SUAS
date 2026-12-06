@@ -33397,6 +33397,53 @@ function argoTentaEntendido(fn, rawText, ent) {
   return fn(ent.comando);
 }
 
+/* ============================================================
+   PEDIDO COMPOSTO (js/argo-raciocinio.js): "abre o mapa e quanto é 15% de 1200", "modo escuro; traduz bom dia para o inglês".
+   Divide o texto em pedidos, tenta cada um nos roteadores LOCAIS (sem IA, sem rede) e junta as respostas na ordem.
+   Só assume a conversa se pelo menos 2 pedidos foram resolvidos aqui; com 0 ou 1, segue o fluxo de sempre (IA, normas).
+   Pedido que não foi resolvido é dito na resposta, com botão para perguntar só ele. Ações de abrir aba/tema rodam em ordem.
+   Não grava na memória da conversa (pode citar anotações pessoais). "feito"/"novo prazo" ficam de fora: mudam dados.
+   ============================================================ */
+function argoPedidoLocal(parte, meta) {
+  const ent = argoEntende(parte);
+  const tenta = fn => argoTentaEntendido(fn, parte, ent);
+  const R = argoRotinaMod();
+  let rot = null;
+  try { rot = R && R.intencao ? R.intencao(parte) : null; } catch (e) { rot = null; }
+  const mutavel = !!(rot && (rot.tipo === 'feito' || rot.tipo === 'novoPrazo'));
+  const rotas = [
+    () => argoRotaAsk(parte),
+    () => tenta(argoTerritorioAsk),
+    () => (mutavel ? null : tenta(argoRotinaAsk)),
+    () => tenta(argoAgendaAsk),
+    () => tenta(argoThemeAsk),
+    () => argoTradAsk(parte) || argoDistAsk(parte, meta) || argoCalcAsk(parte),
+    () => tenta(argoOpenTabAsk),
+    () => tenta(argoRotinaAbrirFerramenta)
+  ];
+  for (let i = 0; i < rotas.length; i++) {
+    try { const r = rotas[i](); if (r && (r.reply || r.autoRun)) return r; } catch (e) { /* roteador falhou: tenta o próximo */ }
+  }
+  return null;
+}
+
+function argoPedidoComposto(rawText) {
+  if (typeof ArgoRaciocinio === 'undefined') return null;
+  const B = argoBrain();
+  if (B && (B.crisis(rawText) || B.piiBlock(rawText))) return null;
+  let partes;
+  try { partes = ArgoRaciocinio.dividir(rawText); } catch (e) { return null; }
+  if (!partes || partes.length < 2) return null;
+  const resolvidas = partes.map(p => ({ pedido: p, res: argoPedidoLocal(p, {}) }));
+  if (resolvidas.filter(x => x.res).length < 2) return null;
+  const j = ArgoRaciocinio.juntar(resolvidas, { perguntar: pedido => () => argoAssistantAskInline(pedido) });
+  const runs = j.autoRuns;
+  return {
+    reply: j.reply, mood: j.mood, quickActions: j.quickActions,
+    autoRun: runs.length ? () => runs.forEach((f, i) => setTimeout(() => { try { f(); } catch (e) { /* ignora falha isolada */ } }, i * 250)) : undefined
+  };
+}
+
 function argoAssistantAskHybridCore(rawText, meta) {
   const B = argoBrain();
   if (!B) return argoAssistantAsk(rawText);
@@ -33419,6 +33466,12 @@ function argoAssistantAskHybridCore(rawText, meta) {
   if (!B.crisis(rawText)) {
     const aviso = B.piiBlock(rawText);
     if (aviso) return { reply: aviso, mood: 'notfound', quickActions: [] };
+  }
+
+  // Pedido composto ("abre a agenda e calcula 15% de 1200"): cada pedido vai ao seu roteador local; nada some em silêncio.
+  if (!meta.forceAI) {
+    const composto = argoPedidoComposto(rawText);
+    if (composto) return composto;
   }
 
   // Pedido de rota entre unidades: ordem, km e tempo calculados no aparelho (Paulus v0.12.0), sem IA e sem rede.
