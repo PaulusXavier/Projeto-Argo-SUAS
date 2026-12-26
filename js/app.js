@@ -19502,7 +19502,7 @@ function argoAgParseNote(raw) {
   t = t.replace(/^(?:na agenda|no calend[aá]rio|uma anota[cç][aã]o|um lembrete|anota[cç][aã]o|lembrete)\b[\s:,\-]*/i, '');
   const datePhrase = /(?:^|\s)(?:(?:para|pra|em|no dia|de|na|no|nesta|nessa|neste|nesse|ate)\s+)?(?:depois de amanh[ãa]|amanh[ãa]|hoje|dia \d{1,2}\s*[\/.\-]\s*\d{1,2}(?:\s*[\/.\-]\s*\d{2,4})?|\d{1,2}\s*[\/.\-]\s*\d{1,2}(?:\s*[\/.\-]\s*\d{2,4})?|dia \d{1,2}(?: de [a-zçã]+)?|(?:segunda|ter[çc]a|quarta|quinta|sexta)(?:-feira)?|s[áa]bado|domingo)(?=[\s:,.\-]|$)/i;
   t = t.replace(datePhrase, ' ').replace(/\s{2,}/g, ' ').replace(/^[\s:,\-]+|[\s:,\-]+$/g, '').replace(/^(?:que|de|para|pra)\s+/i, '');
-  return t.slice(0, 500);
+  return t.slice(0, 2000);
 }
 
 function argoAgendaAsk(rawText) {
@@ -21416,7 +21416,7 @@ function renderAgendaCard() {
             </div>
             <aside class="agenda-side" id="agendaSide" data-tab="month" aria-label="Painel da agenda">
               <form class="agenda-quick" id="agendaQuick" onsubmit="return agendaQuickSubmit(event)" autocomplete="off">
-                <input type="text" id="agendaQuickInput" maxlength="500" enterkeyhint="done" spellcheck="true" lang="pt-BR" placeholder="Anotar… ex.: 14:30 reunião CRAS" aria-label="Anotação rápida" aria-describedby="agendaQuickHint" oninput="agendaQuickHintUpdate()">
+                <input type="text" id="agendaQuickInput" maxlength="2000" enterkeyhint="done" spellcheck="true" lang="pt-BR" placeholder="Anotar… ex.: 14:30 reunião CRAS" aria-label="Anotação rápida" aria-describedby="agendaQuickHint" oninput="agendaQuickHintUpdate()">
                 <button type="submit" id="agendaQuickBtn" title="Guardar anotação" aria-label="Guardar anotação">＋</button>
               </form>
               <p class="agenda-quick-hint" id="agendaQuickHint" aria-live="polite"></p>
@@ -21815,7 +21815,7 @@ async function agendaQuickSubmit(ev) {
     return false;
   }
   const base = agendaNotesCache[p.key] || [];
-  const entry = Object.assign({ text: p.text.slice(0, 500), createdAt: Date.now() }, p.time ? { time: p.time } : {}, p.cat ? { cat: p.cat } : {});
+  const entry = Object.assign({ text: p.text.slice(0, 2000), createdAt: Date.now() }, p.time ? { time: p.time } : {}, p.cat ? { cat: p.cat } : {});
   const newEntries = base.concat([entry]);
   try {
     const outcome = await agendaCommitEntries(p.key, newEntries);
@@ -24070,7 +24070,7 @@ function agendaEnsureModals() {
         <div id="agendaEntriesList" class="agenda-entries-list"></div>
         <div id="agendaEditBanner" class="agenda-edit-banner" hidden><span>Editando uma anotação</span><button type="button" onclick="agendaCancelEdit()">Cancelar edição</button></div>
         <label for="agendaNoteInput" class="agenda-sr-only">Anotação do dia</label>
-        <textarea id="agendaNoteInput" spellcheck="true" lang="pt-BR" autocorrect="on" autocapitalize="sentences" rows="3" maxlength="500" placeholder="Escrever nova anotação…" class="agenda-textarea" oninput="agendaUpdateNoteCounter()"></textarea>
+        <textarea id="agendaNoteInput" spellcheck="true" lang="pt-BR" autocorrect="on" autocapitalize="sentences" rows="3" maxlength="2000" placeholder="Escrever nova anotação…" class="agenda-textarea" oninput="agendaUpdateNoteCounter()"></textarea>
         <div class="agenda-time-row">
           <label for="agendaNoteTime">Horário <small>(opcional)</small></label>
           <input type="time" id="agendaNoteTime" class="agenda-time-input">
@@ -24082,7 +24082,7 @@ function agendaEnsureModals() {
         </div>
         <div class="agenda-note-meta">
           <span id="agendaNoteHint" class="agenda-note-hint"></span>
-          <span id="agendaNoteCounter" class="agenda-note-counter">0/500</span>
+          <span id="agendaNoteCounter" class="agenda-note-counter">0/2000</span>
         </div>
         <div class="agenda-btn-group">
           <button type="button" id="agendaSaveBtn" onclick="agendaSaveNote()" class="agenda-btn-save">Adicionar</button>
@@ -24272,7 +24272,7 @@ function agendaSyncTimeClear() {
 function agendaUpdateNoteCounter() {
   const input = document.getElementById('agendaNoteInput');
   const counter = document.getElementById('agendaNoteCounter');
-  if (input && counter) counter.textContent = input.value.length + '/' + (input.maxLength > 0 ? input.maxLength : 500);
+  if (input && counter) counter.textContent = input.value.length + '/' + (input.maxLength > 0 ? input.maxLength : 2000);
 }
 
 // Desarma o botão "Apagar mesmo?" de qualquer anotação da lista (usado ao
@@ -24551,7 +24551,7 @@ async function agendaSaveSeries(p, input) {
   p.rec.dates.forEach((d) => {
     const key = agendaIsoKey(d);
     if (agendaUndecryptableDays.has(key)) { skipped++; return; }   // dia com notas de outra senha: não mexe
-    const entry = Object.assign({ text: p.text.slice(0, 500), createdAt: stamp, series }, p.time ? { time: p.time } : {}, p.cat ? { cat: p.cat } : {});
+    const entry = Object.assign({ text: p.text.slice(0, 2000), createdAt: stamp, series }, p.time ? { time: p.time } : {}, p.cat ? { cat: p.cat } : {});
     updates.push({ key, entries: (agendaNotesCache[key] || []).concat([entry]) });
   });
   if (!updates.length) { agendaToast('Nenhum dia pôde receber a anotação.', 'error'); return; }
