@@ -24107,6 +24107,7 @@ function agendaEnsureModals() {
         </div>
         <button type="button" id="agendaCopyBtn" onclick="agendaCopySyncCode()" class="agenda-btn-link" hidden>Copiar código atual</button>
         <button type="button" id="agendaMigrateBtn" onclick="agendaMigrateToNewCode()" class="agenda-btn-link" hidden>Migrar notas para um código novo e seguro</button>
+        <button type="button" id="agendaConverterBtn" onclick="agendaConverterNuvem()" class="agenda-btn-link" hidden>Converter notas da nuvem para a cifra nova</button>
       </div>
     </div>
     <style>
@@ -24833,6 +24834,8 @@ function agendaRefreshSyncModal() {
   if (copy) copy.hidden = !agendaSyncCode;
   const mig = document.getElementById('agendaMigrateBtn');
   if (mig) mig.hidden = !(agendaSyncCode && agendaSyncCode.length < 12);
+  const conv = document.getElementById('agendaConverterBtn');
+  if (conv) conv.hidden = !(STRONG_AUTH && agendaSyncCode);
   if (hint) hint.hidden = !agendaPendingSave;
 }
 
@@ -24907,6 +24910,74 @@ function agendaGenerateSyncCode() {
 // novo de 17 caracteres e passa a usar o novo. Copia os documentos como estão na
 // nuvem (já cifrados), então dias "de outra senha" também vão intactos. Nada é
 // apagado do código antigo; ele fica guardado no aparelho como reserva.
+/* ---- Conversão das notas da nuvem para enc2 (só no modo senha forte) --------
+   migrateLegacyEncryption() cobre apenas o localStorage. Aqui se regravam as notas do código atual no
+   Firestore. Primeiro confere TODOS os dias; se um não decifrar, nada é alterado. */
+
+// Devolve { entries } a gravar, ou null se o dia já está em enc2. Lança erro se algo não decifrar.
+function agendaConverterDoc(data) {
+  let entries = data && Array.isArray(data.entries) ? data.entries : null;
+  if (!entries && data && data.text) {   // formato antigo: uma nota só por dia
+    const ts = data.updatedAt && typeof data.updatedAt.toMillis === 'function' ? data.updatedAt.toMillis() : Date.now();
+    entries = [{ text: data.text, createdAt: ts }];
+  }
+  if (!entries) return null;
+  if (Array.isArray(data.entries) && entries.every(e => !e || !e.text || (e.text.startsWith('enc2:') && decryptFromStorage(e.text)))) return null;
+  return {
+    entries: entries.map(e => {
+      if (!e || !e.text) return e;
+      const plain = decryptFromStorage(e.text);
+      if (!plain || /[\u0000-\u0008\u000e-\u001f\ufffd]/.test(plain)) throw new Error('nota-ilegivel');
+      return agendaEntryForCloud(Object.assign({}, e, { text: plain }));
+    })
+  };
+}
+
+let agendaConvertendo = false;
+async function agendaConverterNuvem() {
+  if (agendaConvertendo) return;
+  if (!STRONG_AUTH || !sessionEncKey) { agendaToast('Ative a senha forte e entre no app antes de converter.', 'error'); return; }
+  if (!agendaDb || !agendaSyncCode) { agendaToast('Ainda conectando à nuvem. Tente de novo em alguns segundos.'); return; }
+  agendaConvertendo = true;
+  try {
+    const col = agendaDb.collection('agendas').doc(agendaSyncCode).collection('notes');
+    const snap = await col.get({ source: 'server' });
+    const backup = {}, pendentes = [];
+    let ilegiveis = 0;
+    snap.forEach((doc) => {
+      backup[doc.id] = doc.data();
+      try { if (agendaConverterDoc(doc.data())) pendentes.push(doc.id); }
+      catch (e) { ilegiveis++; }
+    });
+    if (ilegiveis) { agendaToast(ilegiveis + ' dia(s) não abrem com esta senha. Nada foi alterado.', 'error'); return; }
+    if (!pendentes.length) { agendaToast('As notas da nuvem já estão no formato novo.'); return; }
+    if (!window.confirm('Converter ' + pendentes.length + ' dia(s)? Antes, um backup (ainda no formato antigo) será baixado. Todos os aparelhos já precisam estar atualizados.')) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: 'application/json' }));
+    a.download = 'backup-agenda-antes-enc2.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    if (!window.confirm('O arquivo de backup foi salvo neste aparelho? OK para converter.')) return;
+    let feitos = 0;
+    for (const id of pendentes) {
+      const ref = col.doc(id);
+      // Transação: relê o dia na hora de gravar, para não apagar o que outro aparelho acabou de anotar.
+      await agendaDb.runTransaction(async (tx) => {
+        const atual = await tx.get(ref);
+        const novo = atual.exists ? agendaConverterDoc(atual.data()) : null;
+        if (novo) tx.set(ref, novo);
+      });
+      feitos++;
+    }
+    agendaToast(feitos + ' dia(s) convertidos para o formato novo.');
+  } catch (e) {
+    console.error(e);
+    agendaToast('A conversão parou: ' + agendaSyncErrText(e) + '. Pode repetir; os dias já convertidos são pulados.', 'error');
+  } finally {
+    agendaConvertendo = false;
+  }
+}
+
 let agendaMigrating = false;
 async function agendaMigrateToNewCode() {
   if (agendaMigrating) return;
