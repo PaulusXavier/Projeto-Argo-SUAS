@@ -347,6 +347,8 @@ function lockApp(reason) {
   // a senha correta ser digitada de novo.
   sessionEncKey = null;
   sessionLegacyKey = null;
+  // Encerra a escuta da agenda: ao destrancar, ela reconecta e relê tudo (senão fica com a cópia velha).
+  try { agendaStopSync(); } catch (e) { /* no carregamento a agenda ainda não existe */ }
   _attachCache.clear();
   if (typeof grafiaOnLock === 'function') grafiaOnLock();   // esquece as notas do Grafia da memória
   if (typeof agsrOnLock === 'function') agsrOnLock();       // fecha a busca da agenda e esquece o que ela carregou
@@ -651,6 +653,7 @@ function initAuth() {
           rememberSessionClear();
         }
         unlockApp();
+        if (typeof agendaConnectSync === 'function' && agendaSyncCode) agendaConnectSync(agendaSyncCode);
         // BUG CORRIGIDO: antes não havia setLoading(false) aqui, na suposição de
         // que lockApp() "recriava" a tela de login. Não recria: ela é só
         // reexibida (hidden = false). Com isso, isSubmitting ficava true e o
@@ -18868,6 +18871,8 @@ let agendaSyncStatusHtml = '';
 // de abertura (argoGreetingSyncState), que mostra o mesmo status sem precisar
 // do modal de sincronização aberto.
 let agendaSyncState = '';
+// Só vira true quando o SERVIDOR respondeu. Antes disso o cache está vazio e gravar apagaria o que veio do Paulus.
+let agendaServerSeen = false;
 
 function agendaSetSyncStatus(html, state) {
   agendaSyncStatusHtml = html;
@@ -24541,6 +24546,7 @@ function agendaEntryForCloud(e) {
 
 async function agendaCommitEntries(key, entries) {
   if (agendaUndecryptableDays.has(key)) throw new Error('dia-com-notas-de-outra-senha'); // não sobrescreve o que não conseguimos ler
+  if (!agendaServerSeen) throw new Error('sem-servidor');
   const ref = agendaDb.collection('agendas').doc(agendaSyncCode).collection('notes').doc(key);
   // As anotações vão para a nuvem CIFRADAS com a chave derivada da senha do
   // app (a mesma em todos os aparelhos da equipe). Sem chave (app trancado),
@@ -24563,6 +24569,7 @@ async function agendaCommitEntries(key, entries) {
 // lista vazia apaga o dia. Mesma cifragem de agendaCommitEntries.
 async function agendaCommitBatch(updates) {
   if (updates.some(u => u.entries && u.entries.length) && !sessionEncKey) throw new Error('app-trancado');
+  if (!agendaServerSeen) throw new Error('sem-servidor');
   const batch = agendaDb.batch();
   const col = agendaDb.collection('agendas').doc(agendaSyncCode).collection('notes');
   updates.forEach((u) => {
@@ -24760,6 +24767,7 @@ function agendaSyncErrText(e) {
   if (c === 'unauthenticated') return 'o Firebase exige login (regras do Firestore)';
   if (c === 'resource-exhausted') return 'cota do Firebase esgotada hoje';
   if (c === 'unavailable') return 'sem conexão com o Firebase (internet, bloqueio de rede ou extensão)';
+  if (e && e.message === 'sem-servidor') return 'o servidor ainda não respondeu; nada foi gravado, tente de novo em instantes';
   if (e && e.message === 'app-trancado') return 'o app está trancado; entre com a senha';
   if (e && e.message === 'dia-com-notas-de-outra-senha') return 'este dia tem notas feitas com outra senha';
   return c || (e && e.message) || 'erro desconhecido';
@@ -24800,13 +24808,20 @@ async function agendaConnectSync(code, force) {
   }
 
   if (agendaUnsubscribe) agendaUnsubscribe();
+  agendaServerSeen = false;
 
   agendaUnsubscribe = agendaDb.collection('agendas').doc(agendaSyncCode).collection('notes')
-    .onSnapshot(snapshot => {
+    .onSnapshot({ includeMetadataChanges: true }, snapshot => {
       if (!sessionEncKey) { // trancado: não decifra nem mexe no cache
         agendaSetSyncStatus('<span style="color:#6f6551">● Conectado, mas o app está trancado (entre com a senha para ver as notas)</span>', 'ok');
         return;
       }
+      // Resposta vinda só do cache, antes de o servidor responder: ainda não é a agenda de verdade.
+      if (!agendaServerSeen && snapshot.metadata && snapshot.metadata.fromCache) {
+        agendaSetSyncStatus('<span style="color:#6f6551">● Aguardando o servidor…</span>', 'connecting');
+        return;
+      }
+      agendaServerSeen = true;
       agendaNotesCache = {};
       agendaUndecryptableDays = new Set();
       snapshot.forEach(doc => {
@@ -24854,6 +24869,14 @@ async function agendaConnectSync(code, force) {
       agendaUpdateSyncIndicator(false);
       agendaSetSyncStatus('<span style="color:var(--red-ink,#b3413a)">● Erro de sincronização: ' + escapeHtml(agendaSyncErrText(err)) + '</span>', 'error');
     });
+}
+
+function agendaStopSync() {
+  if (agendaUnsubscribe) agendaUnsubscribe();
+  agendaUnsubscribe = null;
+  agendaConnectingCode = '';
+  agendaServerSeen = false;
+  agendaSyncState = '';
 }
 
 function agendaRefreshSyncModal() {
