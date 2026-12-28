@@ -18717,10 +18717,40 @@ const AGENDA_DATA_BY_YEAR = {
     "2026-12-25": { label: "NATAL", type: "agenda-badge-feriado" },
     "2026-12-29": { label: "PAG.", type: "agenda-badge-pagamento" },
     "2026-12-31": { label: "FAC.", type: "agenda-badge-facultativo" }
+  },
+  // Decreto nº 116/E, de 15/12/2026 (Prefeitura de Boa Vista). Pagamentos e 13º de 2027: ainda não cadastrados.
+  2027: {
+    "2027-01-01": { label: "CONF.", type: "agenda-badge-feriado" },
+    "2027-01-20": { label: "S. SEB.", type: "agenda-badge-feriado" },
+    "2027-02-08": { label: "CAR.", type: "agenda-badge-facultativo" },
+    "2027-02-09": { label: "CAR.", type: "agenda-badge-feriado" },
+    "2027-02-10": { label: "CIN.", type: "agenda-badge-facultativo" },
+    "2027-03-25": { label: "FAC.", type: "agenda-badge-facultativo" },
+    "2027-03-26": { label: "PAIX.", type: "agenda-badge-feriado" },
+    "2027-04-21": { label: "TIR.", type: "agenda-badge-feriado" },
+    "2027-05-01": { label: "TRAB.", type: "agenda-badge-feriado" },
+    "2027-05-27": { label: "CORP.", type: "agenda-badge-feriado" },
+    "2027-05-28": { label: "FAC.", type: "agenda-badge-facultativo" },
+    "2027-06-28": { label: "FAC.", type: "agenda-badge-facultativo" },
+    "2027-06-29": { label: "S. PED.", type: "agenda-badge-feriado" },
+    "2027-07-09": { label: "B. VIST.", type: "agenda-badge-feriado" },
+    "2027-09-06": { label: "FAC.", type: "agenda-badge-facultativo" },
+    "2027-09-07": { label: "IND.", type: "agenda-badge-feriado" },
+    "2027-10-04": { label: "FAC.", type: "agenda-badge-facultativo" },
+    "2027-10-05": { label: "ROR.", type: "agenda-badge-feriado" },
+    "2027-10-11": { label: "FAC.", type: "agenda-badge-facultativo" },
+    "2027-10-12": { label: "APAR.", type: "agenda-badge-feriado" },
+    "2027-10-28": { label: "SERV.", type: "agenda-badge-feriado" },
+    "2027-10-29": { label: "FAC.", type: "agenda-badge-facultativo" },
+    "2027-11-01": { label: "FAC.", type: "agenda-badge-facultativo" },
+    "2027-11-02": { label: "FIN.", type: "agenda-badge-feriado" },
+    "2027-11-15": { label: "REP.", type: "agenda-badge-feriado" },
+    "2027-11-20": { label: "C. NEG.", type: "agenda-badge-feriado" },
+    "2027-12-08": { label: "CONC.", type: "agenda-badge-feriado" },
+    "2027-12-24": { label: "FAC.", type: "agenda-badge-facultativo" },
+    "2027-12-25": { label: "NATAL", type: "agenda-badge-feriado" },
+    "2027-12-31": { label: "FAC.", type: "agenda-badge-facultativo" }
   }
-  // 2027: { "2027-01-01": { label: "CONF.", type: "agenda-badge-feriado" }, ... }
-  // ↑ adicione aqui o bloco de 2027 assim que o Diário Oficial e o
-  //   calendário de pagamentos daquele ano forem enviados.
 };
 
 // Ano exibido pela agenda: sempre o ano atual, sozinho — por isso a agenda
@@ -18756,6 +18786,8 @@ function agendaComputeYear(year) {
 }
 const AGENDA_DATA_ESTIMATED = !AGENDA_DATA_BY_YEAR[AGENDA_YEAR];
 const AGENDA_DATA_INFO = AGENDA_DATA_BY_YEAR[AGENDA_YEAR] || agendaComputeYear(AGENDA_YEAR);
+// Ano com feriados do Decreto, mas ainda sem o calendário de pagamentos: a tela avisa.
+const AGENDA_SEM_PAGAMENTOS = !AGENDA_DATA_ESTIMATED && !Object.keys(AGENDA_DATA_INFO).some(k => AGENDA_DATA_INFO[k].type === 'agenda-badge-pagamento');
 
 // Datas do CRAS conforme o MDS (js/datas-cras-mds.js → window.ARGO_MDS).
 // Camada À PARTE de AGENDA_DATA_INFO: um dia pode ter feriado/pagamento E prazo
@@ -21378,6 +21410,7 @@ function renderAgendaCard() {
           </div>
 
           ${AGENDA_DATA_ESTIMATED ? '<div class="agenda-estimate-note" role="note"><strong>Datas calculadas automaticamente.</strong> Os feriados de ' + AGENDA_YEAR + ' foram calculados; pagamentos, 13º e pontos facultativos de ponte ainda não foram cadastrados. Confira no Diário Oficial.</div>' : ''}
+          ${AGENDA_SEM_PAGAMENTOS ? '<div class="agenda-estimate-note" role="note">Pagamentos e 13º de ' + AGENDA_YEAR + ' ainda não foram cadastrados.</div>' : ''}
 
           <div id="agendaTodayBanner" class="agenda-today-banner" role="status" aria-live="polite">
             <div class="agenda-sync-card-head">
